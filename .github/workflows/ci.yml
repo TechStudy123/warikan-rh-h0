@@ -7,14 +7,10 @@ on:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
-permissions:
-  contents: read
 jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    outputs:
-      count: ${{ steps.count.outputs.count }}
     strategy:
       fail-fast: false
       matrix:
@@ -35,24 +31,14 @@ jobs:
       - name: 道具を入れる
         run: pip install -r requirements-dev.txt
       - name: テストを動かす
-        run: pytest -v --junitxml=report.xml
-      - name: テストの件数を数える
-        id: count
-        run: echo "count=$(pytest --collect-only -q | grep -c '::')" >> $GITHUB_OUTPUT
-      - name: テストの結果を保存する
-        if: matrix.python-version == '3.13'
-        uses: actions/upload-artifact@v7
-        with:
-          name: test-report
-          path: report.xml
-          retention-days: 7
+        run: pytest -v
       - name: テストの一覧をまとめに書く
         run: pytest --collect-only -q >> $GITHUB_STEP_SUMMARY
   lint:
     runs-on: ubuntu-latest
     steps:
       - name: リポジトリを取り出す
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        uses: actions/checkout@v7
       - name: Python を用意する
         uses: actions/setup-python@v7
         with:
@@ -60,7 +46,7 @@ jobs:
       - name: 道具を入れる
         run: pip install -r requirements-dev.txt
       - name: 書き方を検査する
-        uses: astral-sh/ruff-action@0ce1b0bf8b818ef400413f810f8a11cdbda0034b  # v4.0.0
+        run: ruff check .
       - name: 書き方の崩れを検査する
         run: ruff format --check .
   build:
@@ -77,30 +63,3 @@ jobs:
       - name: 早見表を作る
         working-directory: scripts
         run: python build_site.py
-      - name: 早見表を保存する
-        uses: actions/upload-artifact@v7
-        with:
-          name: site
-          path: site
-  report:
-    needs: test
-    runs-on: ubuntu-latest
-    environment: practice
-    permissions:
-      pull-requests: write
-    steps:
-      - name: テストの結果を受け取る
-        uses: actions/download-artifact@v8
-        with:
-          name: test-report
-      - name: 受け取ったファイルを表示する
-        run: ls -l
-      - name: 件数をまとめに書く
-        run: echo "テストの件数は ${{ needs.test.outputs.count }} 件" >> $GITHUB_STEP_SUMMARY
-      - name: ページの題名を表示する
-        run: echo "ページの題名は ${{ vars.PAGE_TITLE }}"
-      - name: 件数をコメントする
-        if: github.event_name == 'pull_request'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh pr comment ${{ github.event.pull_request.number }} --repo ${{ github.repository }} --body "テストは ${{ needs.test.outputs.count }} 件です"
